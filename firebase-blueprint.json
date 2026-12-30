@@ -1,0 +1,267 @@
+{
+  "entities": {
+    "TeacherSettings": {
+      "title": "TeacherSettings",
+      "description": "Configuration for a teacher's school attendance workspace including report signature metadata.",
+      "type": "object",
+      "properties": {
+        "schoolName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display name of the school printed on QR cards, Excel exports, and PDF reports."
+        },
+        "academicYear": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20,
+          "description": "Optional academic year label (e.g., 2026/2027)."
+        },
+        "lateThreshold": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "description": "Cut-off time in HH:mm format after which scans are marked Terlambat."
+        },
+        "beepEnabled": {
+          "type": "boolean",
+          "description": "Whether audible beep feedback plays after scanning a QR code."
+        },
+        "cityName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Optional city/regency printed above the signature date."
+        },
+        "principalName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional full name of the school principal (Kepala Sekolah)."
+        },
+        "principalNip": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Optional NIP/ID number of the school principal."
+        },
+        "homeroomName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional default full name of the homeroom teacher (Wali Kelas)."
+        },
+        "homeroomNip": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Optional NIP/ID number of the homeroom teacher."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the owning teacher."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were last updated."
+        }
+      },
+      "required": [
+        "schoolName",
+        "lateThreshold",
+        "beepEnabled",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "A student record managed inside a teacher's workspace.",
+      "type": "object",
+      "properties": {
+        "nis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9.\\-_]+$",
+          "description": "Student identification number (Nomor Induk Siswa), encoded in QR code."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full name of the student."
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Class or homeroom label (e.g., 7A, 8B, IX-IPA-1)."
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["L", "P"],
+          "description": "Optional gender indicator (L = Laki-laki, P = Perempuan)."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the owning teacher."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when student was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when student was last updated."
+        }
+      },
+      "required": [
+        "nis",
+        "name",
+        "className",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "A single student's attendance entry for a specific calendar date including check-in and check-out times.",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the referenced student in the same teacher workspace."
+        },
+        "nis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9.\\-_]+$",
+          "description": "Snapshot of student NIS."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Snapshot of student name."
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Snapshot of student class."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Attendance date in YYYY-MM-DD format."
+        },
+        "month": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$",
+          "description": "Attendance month in YYYY-MM format for efficient monthly queries."
+        },
+        "checkInTime": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8,
+          "pattern": "^$|^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$",
+          "description": "Recorded check-in time in HH:mm or HH:mm:ss format (empty if absent or check-out only)."
+        },
+        "checkOutTime": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 8,
+          "pattern": "^$|^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$",
+          "description": "Optional recorded check-out (pulang) time in HH:mm or HH:mm:ss format."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Hadir", "Terlambat", "Izin", "Sakit", "Alpha"],
+          "description": "Attendance status (Alpha represents Tidak Masuk)."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional note for manual status updates."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["qr", "manual"],
+          "description": "Whether the entry was captured via QR scanner or manual edit."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the owning teacher."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was last updated."
+        }
+      },
+      "required": [
+        "studentId",
+        "nis",
+        "name",
+        "className",
+        "date",
+        "month",
+        "checkInTime",
+        "status",
+        "source",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/teachers/{teacherId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/TeacherSettings" },
+      "description": "Per-teacher workspace settings including school name, late threshold, and report signature metadata."
+    },
+    "/teachers/{teacherId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Roster of students owned by the authenticated teacher."
+    },
+    "/teachers/{teacherId}/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily and monthly attendance logs keyed deterministically by YYYY-MM-DD_studentId."
+    }
+  }
+}

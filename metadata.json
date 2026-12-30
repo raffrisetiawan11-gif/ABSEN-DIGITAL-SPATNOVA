@@ -1,0 +1,6 @@
+{
+  "name": "HadirQR",
+  "description": "Aplikasi web absensi siswa berbasis pemindai Barcode/QR Code dengan manajemen data siswa, impor Excel/CSV, generator kartu QR, serta rekap harian dan bulanan.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
