@@ -17,74 +17,181 @@ export interface ParsedImportResult {
   errors: string[];
 }
 
+const NIS_HEADERS = [
+  'nis',
+  'nisn',
+  'noid',
+  'id',
+  'nomorinduk',
+  'noinduk',
+  'nomorinduksiswa',
+  'kode',
+  'kodesiswa',
+];
+
+const NAME_HEADERS = [
+  'nama',
+  'namalengkap',
+  'namasiswa',
+  'namapesertadidik',
+  'pesertadidik',
+  'siswa',
+  'name',
+  'fullname',
+];
+
+const CLASS_HEADERS = [
+  'kelas',
+  'rombel',
+  'rombonganbelajar',
+  'kls',
+  'class',
+  'classname',
+  'kelasrombel',
+];
+
+const GENDER_HEADERS = ['jk', 'jeniskelamin', 'gender', 'lp', 'kelamin', 'sex'];
+
 function normalizeHeader(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function pickField(row: Record<string, unknown>, candidates: string[]): string {
-  for (const [key, value] of Object.entries(row)) {
-    const norm = normalizeHeader(key);
-    if (candidates.includes(norm) && value !== undefined && value !== null) {
-      return String(value).trim();
-    }
+function detectColumnIndexes(rowValues: unknown[]): {
+  nisIdx: number;
+  nameIdx: number;
+  classIdx: number;
+  genderIdx: number;
+} | null {
+  let nisIdx = -1;
+  let nameIdx = -1;
+  let classIdx = -1;
+  let genderIdx = -1;
+
+  rowValues.forEach((cell, idx) => {
+    const norm = normalizeHeader(String(cell ?? ''));
+    if (!norm) return;
+    if (nisIdx === -1 && NIS_HEADERS.includes(norm)) nisIdx = idx;
+    else if (nameIdx === -1 && NAME_HEADERS.includes(norm)) nameIdx = idx;
+    else if (classIdx === -1 && CLASS_HEADERS.includes(norm)) classIdx = idx;
+    else if (genderIdx === -1 && GENDER_HEADERS.includes(norm)) genderIdx = idx;
+  });
+
+  if (nisIdx !== -1 && nameIdx !== -1 && classIdx !== -1) {
+    return { nisIdx, nameIdx, classIdx, genderIdx };
   }
-  return '';
+  return null;
 }
 
 export async function parseStudentsFile(file: File): Promise<ParsedImportResult> {
-  const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
+  const isCsv = /\.csv$/i.test(file.name) || file.type === 'text/csv';
+  let workbook: XLSX.WorkBook;
+
+  if (isCsv) {
+    const text = (await file.text()).replace(/^\uFEFF/, '');
+    // Detect semicolon-delimited CSV (common from Indonesian Excel)
+    const firstNonEmpty = text.split(/\r?\n/).find((l) => l.trim().length > 0) || '';
+    const semiCount = (firstNonEmpty.match(/;/g) || []).length;
+    const commaCount = (firstNonEmpty.match(/,/g) || []).length;
+    workbook =
+      semiCount > commaCount
+        ? XLSX.read(text, { type: 'string', raw: true, FS: ';' })
+        : XLSX.read(text, { type: 'string', raw: true });
+  } else {
+    const buffer = await file.arrayBuffer();
+    workbook = XLSX.read(buffer, { type: 'array' });
+  }
+
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) {
     return { valid: [], errors: ['File tidak memiliki lembar kerja (sheet).'] };
   }
 
   const worksheet = workbook.Sheets[firstSheetName];
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, { defval: '' });
+  // Use matrix mode + raw:false so leading zeros in NIS/NISN are preserved and title rows can be skipped
+  const matrix = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+    header: 1,
+    defval: '',
+    raw: false,
+    blankrows: false,
+  });
 
-  if (rows.length === 0) {
+  if (matrix.length === 0) {
     return { valid: [], errors: ['File kosong atau tidak memiliki baris data siswa.'] };
+  }
+
+  let headerRowIdx = -1;
+  let cols: ReturnType<typeof detectColumnIndexes> = null;
+  const maxScan = Math.min(matrix.length, 15);
+  for (let i = 0; i < maxScan; i++) {
+    const found = detectColumnIndexes(matrix[i] || []);
+    if (found) {
+      headerRowIdx = i;
+      cols = found;
+      break;
+    }
+  }
+
+  if (!cols || headerRowIdx === -1) {
+    return {
+      valid: [],
+      errors: [
+        'Kolom header wajib (NIS, Nama, Kelas) tidak ditemukan. Gunakan tombol Template untuk contoh format file yang benar.',
+      ],
+    };
   }
 
   const valid: StudentInput[] = [];
   const errors: string[] = [];
   const seenNis = new Set<string>();
 
-  rows.forEach((row, index) => {
-    const lineNum = index + 2;
-    const rawNis = pickField(row, ['nis', 'nisn', 'noid', 'id', 'nomorinduk', 'nomorinduksiswa', 'kode']);
-    const rawName = pickField(row, ['nama', 'namalengkap', 'namasiswa', 'siswa', 'name', 'fullname']);
-    const rawClass = pickField(row, ['kelas', 'rombel', 'class', 'classname', 'kelasrombel']);
-    const rawGender = pickField(row, ['jk', 'jeniskelamin', 'gender', 'lp', 'kelamin']).toUpperCase();
+  for (let i = headerRowIdx + 1; i < matrix.length; i++) {
+    const row = matrix[i] || [];
+    const lineNum = i + 1;
+
+    const rawNis = String(row[cols.nisIdx] ?? '')
+      .trim()
+      .replace(/^'+/, '')
+      .replace(/\s+/g, '');
+    const rawName = String(row[cols.nameIdx] ?? '').trim();
+    const rawClass = String(row[cols.classIdx] ?? '').trim();
+    const rawGender =
+      cols.genderIdx !== -1
+        ? String(row[cols.genderIdx] ?? '')
+            .trim()
+            .toUpperCase()
+            .replace(/[^A-Z]/g, '')
+        : '';
 
     if (!rawNis && !rawName && !rawClass) {
-      return; // Skip blank trailing rows
+      continue;
     }
 
     if (!rawNis || rawNis.length > LIMITS.NIS_MAX || !PATTERNS.NIS.test(rawNis)) {
-      errors.push(`Baris ${lineNum}: NIS "${rawNis || '(kosong)'}" tidak valid (gunakan huruf, angka, titik, -, atau _).`);
-      return;
+      errors.push(
+        `Baris ${lineNum}: NIS "${rawNis || '(kosong)'}" tidak valid (gunakan huruf, angka, titik, -, atau _, maks. ${LIMITS.NIS_MAX} karakter).`,
+      );
+      continue;
     }
 
     if (seenNis.has(rawNis.toLowerCase())) {
       errors.push(`Baris ${lineNum}: NIS "${rawNis}" duplikat di dalam file.`);
-      return;
+      continue;
     }
 
     if (!rawName || rawName.length > LIMITS.NAME_MAX) {
       errors.push(`Baris ${lineNum}: Nama siswa wajib diisi (maks. ${LIMITS.NAME_MAX} karakter).`);
-      return;
+      continue;
     }
 
     if (!rawClass || rawClass.length > LIMITS.CLASS_NAME_MAX) {
       errors.push(`Baris ${lineNum}: Kelas siswa wajib diisi (maks. ${LIMITS.CLASS_NAME_MAX} karakter).`);
-      return;
+      continue;
     }
 
     let gender: Gender | undefined;
-    if (rawGender === 'L' || rawGender === 'LAKI-LAKI' || rawGender === 'LAKILAKI' || rawGender === 'M') {
+    if (['L', 'LAKILAKI', 'LAKI', 'PRIA', 'M'].includes(rawGender)) {
       gender = 'L';
-    } else if (rawGender === 'P' || rawGender === 'PEREMPUAN' || rawGender === 'F') {
+    } else if (['P', 'PEREMPUAN', 'WANITA', 'F'].includes(rawGender)) {
       gender = 'P';
     }
 
@@ -95,7 +202,7 @@ export async function parseStudentsFile(file: File): Promise<ParsedImportResult>
       className: rawClass,
       ...(gender ? { gender } : {}),
     });
-  });
+  }
 
   return { valid, errors };
 }

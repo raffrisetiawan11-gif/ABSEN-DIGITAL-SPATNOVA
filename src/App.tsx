@@ -9,7 +9,7 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
-import { auth, googleProvider } from './lib/firebase';
+import { auth, formatUserFacingError, googleProvider } from './lib/firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
 import { ScannerPage } from './components/ScannerPage';
@@ -134,7 +134,7 @@ function HadirQRApp() {
         }
       } catch (err) {
         if (!cancelled) {
-          notify(err instanceof Error ? err.message : 'Gagal memuat data sekolah.', 'error');
+          notify(formatUserFacingError(err, 'Gagal memuat data sekolah.'), 'error');
         }
       } finally {
         if (!cancelled) {
@@ -161,7 +161,7 @@ function HadirQRApp() {
           setTodayRecords(data);
         }
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Gagal memuat rekap harian.', 'error');
+        notify(formatUserFacingError(err, 'Gagal memuat rekap harian.'), 'error');
       } finally {
         setDailyLoading(false);
       }
@@ -177,7 +177,7 @@ function HadirQRApp() {
         const data = await fetchAttendanceByMonth(uid, targetMonth);
         setMonthlyRecords(data);
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Gagal memuat rekap bulanan.', 'error');
+        notify(formatUserFacingError(err, 'Gagal memuat rekap bulanan.'), 'error');
       } finally {
         setMonthlyLoading(false);
       }
@@ -504,18 +504,18 @@ function HadirQRApp() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg border text-sm font-medium flex items-center gap-2 shadow-sm max-w-[92vw] ${
+          className={`fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-lg border text-sm font-medium flex items-start gap-2 shadow-sm max-w-[92vw] sm:max-w-lg ${
             toast.tone === 'error'
               ? 'bg-red-50 border-red-200 text-red-900'
               : 'bg-slate-900 border-slate-800 text-white'
           }`}
         >
           {toast.tone === 'error' ? (
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
           ) : (
-            <CheckCircle2 className="w-4 h-4 text-teal-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
           )}
-          <span className="truncate">{toast.message}</span>
+          <span className="leading-snug">{toast.message}</span>
         </div>
       )}
 

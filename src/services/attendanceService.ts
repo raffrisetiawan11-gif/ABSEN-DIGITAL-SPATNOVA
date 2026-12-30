@@ -152,7 +152,7 @@ export async function fetchStudents(uid: string): Promise<Student[]> {
     const q = query(
       collection(db, path),
       where('ownerId', '==', uid),
-      limit(500),
+      limit(1000),
     );
     const snap = await getDocs(q);
     const list: Student[] = snap.docs.map((d) => {
@@ -280,8 +280,20 @@ export async function batchImportStudents(
   existingIds: Set<string>,
 ): Promise<{ added: number; skipped: number }> {
   const path = studentsColPath(uid);
-  const toCreate: Array<{ id: string; data: Record<string, unknown> }> = [];
   const seen = new Set<string>(existingIds);
+
+  // Sync authoritative existing IDs from Firestore so a duplicate across devices/tabs
+  // never turns a batch create into an accidental overwrite (which violates createdAt immutability).
+  try {
+    const existingSnap = await getDocs(
+      query(collection(db, path), where('ownerId', '==', uid), limit(1000)),
+    );
+    existingSnap.forEach((d) => seen.add(d.id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+
+  const toCreate: Array<{ id: string; data: Record<string, unknown> }> = [];
   let skipped = 0;
 
   for (const raw of inputs) {
@@ -306,8 +318,12 @@ export async function batchImportStudents(
     toCreate.push({ id: studentId, data });
   }
 
+  if (toCreate.length === 0) {
+    return { added: 0, skipped };
+  }
+
   try {
-    const chunkSize = 350;
+    const chunkSize = 250;
     for (let i = 0; i < toCreate.length; i += chunkSize) {
       const batch = writeBatch(db);
       const chunk = toCreate.slice(i, i + chunkSize);

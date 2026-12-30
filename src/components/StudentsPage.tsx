@@ -21,6 +21,7 @@ import {
   TeacherSettings,
 } from '../types/attendance';
 import { downloadStudentTemplate, parseStudentsFile, ParsedImportResult } from '../lib/excel';
+import { formatUserFacingError } from '../lib/firebase';
 import { StudentQRModal } from './StudentQRModal';
 import { BatchQRPrintView } from './BatchQRPrintView';
 
@@ -56,6 +57,7 @@ export function StudentsPage({
   // Import state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importPreview, setImportPreview] = useState<ParsedImportResult | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
 
   // Form state
@@ -139,7 +141,7 @@ export function StudentsPage({
       }
       setFormOpen(false);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Gagal menyimpan data siswa.');
+      setFormError(formatUserFacingError(err, 'Gagal menyimpan data siswa.'));
     } finally {
       setSubmitting(false);
     }
@@ -149,27 +151,38 @@ export function StudentsPage({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    setImportError(null);
     try {
       const result = await parseStudentsFile(file);
       setImportPreview(result);
-    } catch {
-      onNotify('Gagal membaca file Excel/CSV. Pastikan format file valid.', 'error');
+    } catch (err) {
+      onNotify(
+        formatUserFacingError(err, 'Gagal membaca file Excel/CSV. Pastikan format file valid.'),
+        'error',
+      );
     }
   };
 
   const handleConfirmImport = async () => {
     if (!importPreview || importPreview.valid.length === 0) return;
     setImporting(true);
+    setImportError(null);
     try {
       const { added, skipped } = await onBatchImport(importPreview.valid);
-      onNotify(
-        skipped > 0
-          ? `${added} siswa diimpor (${skipped} duplikat dilewati).`
-          : `${added} siswa berhasil diimpor.`,
-      );
+      if (added === 0 && skipped > 0) {
+        onNotify(`Semua ${skipped} siswa sudah terdaftar sebelumnya.`);
+      } else {
+        onNotify(
+          skipped > 0
+            ? `${added} siswa diimpor (${skipped} duplikat dilewati).`
+            : `${added} siswa berhasil diimpor.`,
+        );
+      }
       setImportPreview(null);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Gagal mengimpor data siswa.', 'error');
+      const friendly = formatUserFacingError(err, 'Gagal mengimpor data siswa.');
+      setImportError(friendly);
+      onNotify(friendly, 'error');
     } finally {
       setImporting(false);
     }
@@ -181,7 +194,7 @@ export function StudentsPage({
       const { added } = await onBatchImport(SAMPLE_STUDENTS);
       onNotify(`${added} data contoh siswa berhasil ditambahkan.`);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Gagal memuat contoh siswa.', 'error');
+      onNotify(formatUserFacingError(err, 'Gagal memuat contoh siswa.'), 'error');
     } finally {
       setSeeding(false);
     }
@@ -194,7 +207,7 @@ export function StudentsPage({
       onNotify(`Data ${deleteTarget.name} dihapus.`);
       setDeleteTarget(null);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Gagal menghapus data siswa.', 'error');
+      onNotify(formatUserFacingError(err, 'Gagal menghapus data siswa.'), 'error');
     }
   };
 
@@ -546,7 +559,10 @@ export function StudentsPage({
               </h2>
               <button
                 type="button"
-                onClick={() => setImportPreview(null)}
+                onClick={() => {
+                  setImportPreview(null);
+                  setImportError(null);
+                }}
                 className="min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -554,6 +570,12 @@ export function StudentsPage({
             </div>
 
             <div className="mt-4 overflow-y-auto flex-1 space-y-4">
+              {importError && (
+                <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-xs text-red-800 leading-relaxed">
+                  {importError}
+                </div>
+              )}
+
               <p className="text-sm text-slate-600 tabular-nums">
                 Ditemukan <strong className="text-slate-900">{importPreview.valid.length} baris valid</strong>
                 {importPreview.errors.length > 0 && (
@@ -604,7 +626,10 @@ export function StudentsPage({
             <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setImportPreview(null)}
+                onClick={() => {
+                  setImportPreview(null);
+                  setImportError(null);
+                }}
                 className="min-h-[44px] px-4 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
               >
                 Batal

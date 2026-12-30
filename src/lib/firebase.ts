@@ -76,6 +76,39 @@ export function isQuotaExceededError(error: unknown): boolean {
   return msg.toLowerCase().includes('quota exceeded');
 }
 
+export function formatUserFacingError(error: unknown, fallback = 'Terjadi kesalahan. Silakan coba lagi.'): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  let detail = raw;
+
+  try {
+    const parsed = JSON.parse(raw) as { error?: string };
+    if (parsed && typeof parsed.error === 'string') {
+      detail = parsed.error;
+    }
+  } catch {
+    // Plain error message
+  }
+
+  const lower = detail.toLowerCase();
+  if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
+    return 'Izin ditolak oleh Firestore. Pastikan aturan keamanan dari firestore.rules sudah dipublikasikan di Firebase Console proyek Anda dan akun Google sudah terverifikasi.';
+  }
+  if (lower.includes('quota exceeded')) {
+    return 'Kuota harian Firestore telah tercapai. Silakan coba lagi besok.';
+  }
+  if (lower.includes('does not exist') || lower.includes('not-found')) {
+    return 'Database Firestore (default) belum ditemukan. Silakan buat Firestore Database di Firebase Console terlebih dahulu.';
+  }
+  if (lower.includes('unavailable') || lower.includes('the client is offline')) {
+    return 'Tidak dapat terhubung ke Firestore. Periksa koneksi internet dan pastikan database sudah aktif.';
+  }
+  if (lower.includes('unauthenticated')) {
+    return 'Sesi login telah berakhir. Silakan keluar lalu masuk kembali dengan Google.';
+  }
+
+  return detail || fallback;
+}
+
 export function getFirebaseProjectLinks(): { projectId: string; databaseId: string; upgradeUrl: string } {
   const projectId = firebaseConfig.projectId;
   const databaseId = '(default)';
