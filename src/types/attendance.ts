@@ -2,7 +2,7 @@ export type AttendanceStatus = 'Hadir' | 'Terlambat' | 'Izin' | 'Sakit' | 'Alpha
 export type AttendanceSource = 'qr' | 'manual';
 export type ScanMode = 'in' | 'out';
 export type Gender = 'L' | 'P';
-export type AppTab = 'scanner' | 'students' | 'daily' | 'monthly';
+export type AppTab = 'scanner' | 'students' | 'daily' | 'monthly' | 'school';
 
 export const LIMITS = {
   SCHOOL_NAME_MAX: 120,
@@ -29,8 +29,14 @@ export const PATTERNS = {
   MONTH: /^\d{4}-\d{2}$/,
 } as const;
 
+export interface HomeroomTeacher {
+  name: string;
+  nip: string;
+}
+
 export interface ReportSignatures {
   cityName: string;
+  reportDate?: string; // YYYY-MM-DD optional manual signature date
   principalName: string;
   principalNip: string;
   homeroomName: string;
@@ -43,10 +49,12 @@ export interface TeacherSettings {
   lateThreshold: string; // HH:mm
   beepEnabled: boolean;
   cityName?: string;
+  reportDate?: string; // YYYY-MM-DD optional manual signature date
   principalName?: string;
   principalNip?: string;
   homeroomName?: string;
   homeroomNip?: string;
+  homeroomByClass?: Record<string, HomeroomTeacher>;
   ownerId: string;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -94,10 +102,12 @@ export const DEFAULT_SETTINGS: Omit<TeacherSettings, 'ownerId'> = {
   lateThreshold: '07:15',
   beepEnabled: true,
   cityName: '',
+  reportDate: '',
   principalName: '',
   principalNip: '',
   homeroomName: '',
   homeroomNip: '',
+  homeroomByClass: {},
 };
 
 export const SAMPLE_STUDENTS: StudentInput[] = [
@@ -167,6 +177,51 @@ export function formatIndonesianMonth(monthStr: string): string {
     month: 'long',
     year: 'numeric',
   }).format(dt);
+}
+
+export function formatIndonesianDateLong(dateStr?: string): string {
+  if (dateStr && PATTERNS.DATE.test(dateStr)) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return new Intl.DateTimeFormat('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }).format(new Date(y, m - 1, d));
+  }
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date());
+}
+
+export function getEffectiveReportDateText(reportDate?: string, fallbackDate?: string): string {
+  if (reportDate && PATTERNS.DATE.test(reportDate)) {
+    return formatIndonesianDateLong(reportDate);
+  }
+  if (fallbackDate && PATTERNS.DATE.test(fallbackDate)) {
+    return formatIndonesianDateLong(fallbackDate);
+  }
+  return formatIndonesianDateLong();
+}
+
+export function getHomeroomForClass(
+  settings: TeacherSettings,
+  classFilter: string,
+): HomeroomTeacher {
+  if (classFilter && classFilter !== 'ALL') {
+    const entry = settings.homeroomByClass?.[classFilter];
+    if (entry && (entry.name?.trim() || entry.nip?.trim())) {
+      return {
+        name: entry.name?.trim() || '',
+        nip: entry.nip?.trim() || '',
+      };
+    }
+  }
+  return {
+    name: settings.homeroomName?.trim() || '',
+    nip: settings.homeroomNip?.trim() || '',
+  };
 }
 
 export function getDaysInMonth(monthStr: string): number[] {

@@ -19,6 +19,7 @@ import {
   AttendanceStatus,
   DEFAULT_SETTINGS,
   getMonthKey,
+  HomeroomTeacher,
   LIMITS,
   PATTERNS,
   sanitizeStudentId,
@@ -39,6 +40,23 @@ function attendanceColPath(uid: string) {
   return `teachers/${uid}/attendance`;
 }
 
+function sanitizeHomeroomByClass(raw: unknown): Record<string, HomeroomTeacher> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const result: Record<string, HomeroomTeacher> = {};
+  const entries = Object.entries(raw as Record<string, unknown>);
+  for (const [key, val] of entries.slice(0, 100)) {
+    const cleanKey = key.trim().slice(0, LIMITS.CLASS_NAME_MAX);
+    if (!cleanKey || !val || typeof val !== 'object') continue;
+    const obj = val as Record<string, unknown>;
+    const name = String(obj.name ?? '').trim().slice(0, LIMITS.HOMEROOM_NAME_MAX);
+    const nip = String(obj.nip ?? '').trim().slice(0, LIMITS.NIP_MAX);
+    if (name || nip) {
+      result[cleanKey] = { name, nip };
+    }
+  }
+  return result;
+}
+
 export async function loadSettings(uid: string): Promise<TeacherSettings> {
   const path = `teachers/${uid}/settings/config`;
   try {
@@ -51,10 +69,12 @@ export async function loadSettings(uid: string): Promise<TeacherSettings> {
         lateThreshold: data.lateThreshold || DEFAULT_SETTINGS.lateThreshold,
         beepEnabled: typeof data.beepEnabled === 'boolean' ? data.beepEnabled : true,
         cityName: data.cityName || '',
+        reportDate: typeof data.reportDate === 'string' && PATTERNS.DATE.test(data.reportDate) ? data.reportDate : '',
         principalName: data.principalName || '',
         principalNip: data.principalNip || '',
         homeroomName: data.homeroomName || '',
         homeroomNip: data.homeroomNip || '',
+        homeroomByClass: sanitizeHomeroomByClass(data.homeroomByClass),
         ownerId: data.ownerId,
       };
     }
@@ -75,20 +95,25 @@ export async function saveSettings(
     lateThreshold: string;
     beepEnabled: boolean;
     cityName?: string;
+    reportDate?: string;
     principalName?: string;
     principalNip?: string;
     homeroomName?: string;
     homeroomNip?: string;
+    homeroomByClass?: Record<string, HomeroomTeacher>;
   },
 ): Promise<TeacherSettings> {
   const path = `teachers/${uid}/settings/config`;
   const schoolName = input.schoolName.trim().slice(0, LIMITS.SCHOOL_NAME_MAX);
   const academicYear = (input.academicYear ?? '').trim().slice(0, LIMITS.ACADEMIC_YEAR_MAX);
   const cityName = (input.cityName ?? '').trim().slice(0, LIMITS.CITY_NAME_MAX);
+  const rawReportDate = (input.reportDate ?? '').trim();
+  const reportDate = PATTERNS.DATE.test(rawReportDate) ? rawReportDate : '';
   const principalName = (input.principalName ?? '').trim().slice(0, LIMITS.PRINCIPAL_NAME_MAX);
   const principalNip = (input.principalNip ?? '').trim().slice(0, LIMITS.NIP_MAX);
   const homeroomName = (input.homeroomName ?? '').trim().slice(0, LIMITS.HOMEROOM_NAME_MAX);
   const homeroomNip = (input.homeroomNip ?? '').trim().slice(0, LIMITS.NIP_MAX);
+  const homeroomByClass = sanitizeHomeroomByClass(input.homeroomByClass);
   const lateThreshold = PATTERNS.TIME_HHMM.test(input.lateThreshold)
     ? input.lateThreshold
     : DEFAULT_SETTINGS.lateThreshold;
@@ -107,10 +132,12 @@ export async function saveSettings(
         lateThreshold,
         beepEnabled: Boolean(input.beepEnabled),
         cityName,
+        reportDate,
         principalName,
         principalNip,
         homeroomName,
         homeroomNip,
+        homeroomByClass,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -120,10 +147,12 @@ export async function saveSettings(
         lateThreshold,
         beepEnabled: Boolean(input.beepEnabled),
         cityName,
+        reportDate,
         principalName,
         principalNip,
         homeroomName,
         homeroomNip,
+        homeroomByClass,
         ownerId: uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -135,10 +164,12 @@ export async function saveSettings(
       lateThreshold,
       beepEnabled: Boolean(input.beepEnabled),
       cityName,
+      reportDate,
       principalName,
       principalNip,
       homeroomName,
       homeroomNip,
+      homeroomByClass,
       ownerId: uid,
     };
   } catch (error) {

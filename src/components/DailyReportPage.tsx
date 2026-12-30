@@ -33,7 +33,7 @@ interface DailyReportPageProps {
     note?: string;
   }) => Promise<void>;
   onDeleteRecord: (record: AttendanceRecord) => Promise<void>;
-  onSaveSignatures: (signatures: ReportSignatures) => Promise<void>;
+  onSaveSignatures: (signatures: ReportSignatures, classKey?: string) => Promise<void>;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
 

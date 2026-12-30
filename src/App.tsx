@@ -5,6 +5,7 @@ import {
   Users,
   ClipboardList,
   CalendarRange,
+  Building2,
   Settings,
   CheckCircle2,
   AlertCircle,
@@ -16,6 +17,7 @@ import { ScannerPage } from './components/ScannerPage';
 import { StudentsPage } from './components/StudentsPage';
 import { DailyReportPage } from './components/DailyReportPage';
 import { MonthlyReportPage } from './components/MonthlyReportPage';
+import { SchoolProfilePage } from './components/SchoolProfilePage';
 import { SettingsModal } from './components/SettingsModal';
 import {
   AppTab,
@@ -24,6 +26,7 @@ import {
   DEFAULT_SETTINGS,
   getMonthKey,
   getTodayDateKey,
+  HomeroomTeacher,
   ReportSignatures,
   Student,
   StudentInput,
@@ -49,6 +52,7 @@ const NAV_ITEMS: Array<{ id: AppTab; label: string; shortLabel: string; icon: ty
   { id: 'students', label: 'Data Siswa', shortLabel: 'Siswa', icon: Users },
   { id: 'daily', label: 'Rekap Harian', shortLabel: 'Harian', icon: ClipboardList },
   { id: 'monthly', label: 'Rekap Bulanan', shortLabel: 'Bulanan', icon: CalendarRange },
+  { id: 'school', label: 'Data Sekolah', shortLabel: 'Sekolah', icon: Building2 },
 ];
 
 interface ToastState {
@@ -211,32 +215,83 @@ function HadirQRApp() {
     await signOut(auth);
   };
 
-  const handleSaveSettings = async (next: {
-    schoolName: string;
-    academicYear?: string;
+  const handleSaveScannerSettings = async (next: {
     lateThreshold: string;
     beepEnabled: boolean;
-    cityName?: string;
-    principalName?: string;
-    principalNip?: string;
-    homeroomName?: string;
-    homeroomNip?: string;
   }) => {
     if (!uid) return;
-    const saved = await saveSettings(uid, next);
+    const saved = await saveSettings(uid, {
+      schoolName: settings.schoolName,
+      academicYear: settings.academicYear,
+      lateThreshold: next.lateThreshold,
+      beepEnabled: next.beepEnabled,
+      cityName: settings.cityName,
+      reportDate: settings.reportDate,
+      principalName: settings.principalName,
+      principalNip: settings.principalNip,
+      homeroomName: settings.homeroomName,
+      homeroomNip: settings.homeroomNip,
+      homeroomByClass: settings.homeroomByClass,
+    });
     setSettings(saved);
     setBeepEnabled(saved.beepEnabled);
-    notify('Pengaturan sekolah disimpan.');
+    notify('Pengaturan scanner disimpan.');
   };
 
-  const handleSaveSignatures = async (signatures: ReportSignatures) => {
+  const handleSaveSchoolProfile = async (next: {
+    schoolName: string;
+    academicYear: string;
+    cityName: string;
+    reportDate: string;
+    principalName: string;
+    principalNip: string;
+    homeroomName: string;
+    homeroomNip: string;
+    homeroomByClass: Record<string, HomeroomTeacher>;
+  }) => {
     if (!uid) return;
+    const saved = await saveSettings(uid, {
+      ...next,
+      lateThreshold: settings.lateThreshold,
+      beepEnabled,
+    });
+    setSettings(saved);
+  };
+
+  const handleSaveSignatures = async (signatures: ReportSignatures, classKey?: string) => {
+    if (!uid) return;
+    const nextByClass: Record<string, HomeroomTeacher> = {
+      ...(settings.homeroomByClass || {}),
+    };
+    let nextDefaultName = settings.homeroomName || '';
+    let nextDefaultNip = settings.homeroomNip || '';
+
+    if (classKey) {
+      if (signatures.homeroomName.trim() || signatures.homeroomNip.trim()) {
+        nextByClass[classKey] = {
+          name: signatures.homeroomName.trim(),
+          nip: signatures.homeroomNip.trim(),
+        };
+      } else {
+        delete nextByClass[classKey];
+      }
+    } else {
+      nextDefaultName = signatures.homeroomName.trim();
+      nextDefaultNip = signatures.homeroomNip.trim();
+    }
+
     const saved = await saveSettings(uid, {
       schoolName: settings.schoolName,
       academicYear: settings.academicYear,
       lateThreshold: settings.lateThreshold,
       beepEnabled,
-      ...signatures,
+      cityName: signatures.cityName.trim(),
+      reportDate: signatures.reportDate?.trim() || '',
+      principalName: signatures.principalName.trim(),
+      principalNip: signatures.principalNip.trim(),
+      homeroomName: nextDefaultName,
+      homeroomNip: nextDefaultNip,
+      homeroomByClass: nextByClass,
     });
     setSettings(saved);
   };
@@ -472,6 +527,14 @@ function HadirQRApp() {
             onNotify={notify}
           />
         )}
+        {activeTab === 'school' && (
+          <SchoolProfilePage
+            settings={settings}
+            students={students}
+            onSave={handleSaveSchoolProfile}
+            onNotify={notify}
+          />
+        )}
       </main>
 
       {/* Mobile Fixed Bottom Navigation Bar (keeps combined sticky height <= 15%) */}
@@ -479,7 +542,7 @@ function HadirQRApp() {
         aria-label="Navigasi bawah"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 no-print"
       >
-        <div className="grid grid-cols-4 h-16">
+        <div className="grid grid-cols-5 h-16">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -524,7 +587,8 @@ function HadirQRApp() {
         <SettingsModal
           settings={{ ...settings, beepEnabled }}
           userEmail={user.email}
-          onSave={handleSaveSettings}
+          onSave={handleSaveScannerSettings}
+          onOpenSchoolProfile={() => setActiveTab('school')}
           onSignOut={handleSignOut}
           onClose={() => setSettingsOpen(false)}
         />

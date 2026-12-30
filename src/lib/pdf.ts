@@ -5,18 +5,11 @@ import {
   formatIndonesianDate,
   formatIndonesianMonth,
   getDaysInMonth,
+  getEffectiveReportDateText,
   ReportSignatures,
   statusShortCode,
   Student,
 } from '../types/attendance';
-
-function getTodayFormattedLong(): string {
-  return new Intl.DateTimeFormat('id-ID', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date());
-}
 
 function drawSignatureBlock(
   doc: jsPDF,
@@ -196,7 +189,13 @@ export function downloadDailyReportPdf(params: {
     finalY + 6,
   );
 
-  drawSignatureBlock(doc, finalY + 8, signatures, classFilter, formatIndonesianDate(date).replace(/^[^,]+,\s*/, ''));
+  drawSignatureBlock(
+    doc,
+    finalY + 8,
+    signatures,
+    classFilter,
+    getEffectiveReportDateText(signatures.reportDate, date),
+  );
 
   const safeClass = classFilter === 'ALL' ? 'Semua' : classFilter.replace(/[^a-zA-Z0-9_-]/g, '_');
   doc.save(`Rekap_Harian_${date}_${safeClass}.pdf`);
@@ -337,7 +336,13 @@ export function downloadMonthlyReportPdf(params: {
     finalY + 5,
   );
 
-  drawSignatureBlock(doc, finalY + 7, signatures, classFilter, getTodayFormattedLong());
+  drawSignatureBlock(
+    doc,
+    finalY + 7,
+    signatures,
+    classFilter,
+    getEffectiveReportDateText(signatures.reportDate),
+  );
 
   const safeClass = classFilter === 'ALL' ? 'Semua' : classFilter.replace(/[^a-zA-Z0-9_-]/g, '_');
   doc.save(`Rekap_Bulanan_${month}_${safeClass}.pdf`);

@@ -21,7 +21,7 @@ interface MonthlyReportPageProps {
   loading: boolean;
   onMonthChange: (nextMonth: string) => void;
   onRefresh: () => void;
-  onSaveSignatures: (signatures: ReportSignatures) => Promise<void>;
+  onSaveSignatures: (signatures: ReportSignatures, classKey?: string) => Promise<void>;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
 

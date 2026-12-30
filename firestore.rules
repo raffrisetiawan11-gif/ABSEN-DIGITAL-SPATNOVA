@@ -47,10 +47,18 @@ service cloud.firestore {
         && data.schoolName.size() <= 120
         && isValidOptionalString(data, 'academicYear', 20)
         && isValidOptionalString(data, 'cityName', 80)
+        && (!('reportDate' in data) || (
+          data.reportDate is string
+          && (data.reportDate == '' || data.reportDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))
+        ))
         && isValidOptionalString(data, 'principalName', 120)
         && isValidOptionalString(data, 'principalNip', 40)
         && isValidOptionalString(data, 'homeroomName', 120)
         && isValidOptionalString(data, 'homeroomNip', 40)
+        && (!('homeroomByClass' in data) || (
+          data.homeroomByClass is map
+          && data.homeroomByClass.size() <= 100
+        ))
         && data.lateThreshold is string
         && data.lateThreshold.size() == 5
         && data.lateThreshold.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
@@ -142,7 +150,7 @@ service cloud.firestore {
           && isValidId(settingId)
           && isValidSettings(incoming(), teacherId)
           && incoming().keys().hasAll(['schoolName', 'lateThreshold', 'beepEnabled', 'ownerId', 'createdAt', 'updatedAt'])
-          && incoming().keys().hasOnly(['schoolName', 'academicYear', 'lateThreshold', 'beepEnabled', 'cityName', 'principalName', 'principalNip', 'homeroomName', 'homeroomNip', 'ownerId', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['schoolName', 'academicYear', 'lateThreshold', 'beepEnabled', 'cityName', 'reportDate', 'principalName', 'principalNip', 'homeroomName', 'homeroomNip', 'homeroomByClass', 'ownerId', 'createdAt', 'updatedAt'])
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
 
@@ -153,7 +161,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && (
-            incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'academicYear', 'lateThreshold', 'beepEnabled', 'cityName', 'principalName', 'principalNip', 'homeroomName', 'homeroomNip', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'academicYear', 'lateThreshold', 'beepEnabled', 'cityName', 'reportDate', 'principalName', 'principalNip', 'homeroomName', 'homeroomNip', 'homeroomByClass', 'updatedAt'])
           );
 
         allow delete: if false;

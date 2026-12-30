@@ -6,6 +6,8 @@ import {
   formatIndonesianDate,
   formatIndonesianMonth,
   getDaysInMonth,
+  getEffectiveReportDateText,
+  getHomeroomForClass,
   LIMITS,
   ReportSignatures,
   statusDisplayLabel,
@@ -14,6 +16,7 @@ import {
   TeacherSettings,
 } from '../types/attendance';
 import { downloadDailyReportPdf, downloadMonthlyReportPdf } from '../lib/pdf';
+import { formatUserFacingError } from '../lib/firebase';
 
 interface BaseProps {
   schoolName: string;
@@ -21,7 +24,7 @@ interface BaseProps {
   classFilter: string;
   students: Student[];
   settings: TeacherSettings;
-  onSaveSignatures: (signatures: ReportSignatures) => Promise<void>;
+  onSaveSignatures: (signatures: ReportSignatures, classKey?: string) => Promise<void>;
   onClose: () => void;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
@@ -38,14 +41,6 @@ type ReportPrintPreviewProps =
       records: AttendanceRecord[];
     });
 
-function getTodayFormattedLong(): string {
-  return new Intl.DateTimeFormat('id-ID', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date());
-}
-
 export function ReportPrintPreview(props: ReportPrintPreviewProps) {
   const {
     schoolName,
@@ -58,17 +53,23 @@ export function ReportPrintPreview(props: ReportPrintPreviewProps) {
     onNotify,
   } = props;
 
+  const resolvedHomeroom = useMemo(
+    () => getHomeroomForClass(settings, classFilter),
+    [settings, classFilter],
+  );
+
   const [cityName, setCityName] = useState(settings.cityName || '');
+  const [reportDate, setReportDate] = useState(settings.reportDate || '');
   const [principalName, setPrincipalName] = useState(settings.principalName || '');
   const [principalNip, setPrincipalNip] = useState(settings.principalNip || '');
-  const [homeroomName, setHomeroomName] = useState(settings.homeroomName || '');
-  const [homeroomNip, setHomeroomNip] = useState(settings.homeroomNip || '');
+  const [homeroomName, setHomeroomName] = useState(resolvedHomeroom.name);
+  const [homeroomNip, setHomeroomNip] = useState(resolvedHomeroom.nip);
   const [editorOpen, setEditorOpen] = useState(false);
   const [savingSig, setSavingSig] = useState(false);
 
   const signatures: ReportSignatures = useMemo(
-    () => ({ cityName, principalName, principalNip, homeroomName, homeroomNip }),
-    [cityName, principalName, principalNip, homeroomName, homeroomNip],
+    () => ({ cityName, reportDate, principalName, principalNip, homeroomName, homeroomNip }),
+    [cityName, reportDate, principalName, principalNip, homeroomName, homeroomNip],
   );
 
   // Hide main #root behind the portal when printing so ONLY the report prints
@@ -154,8 +155,8 @@ export function ReportPrintPreview(props: ReportPrintPreviewProps) {
 
   const signatureDateText =
     props.mode === 'daily'
-      ? formatIndonesianDate(props.date).replace(/^[^,]+,\s*/, '')
-      : getTodayFormattedLong();
+      ? getEffectiveReportDateText(reportDate, props.date)
+      : getEffectiveReportDateText(reportDate);
 
   const cityDateLine = cityName.trim() ? `${cityName.trim()}, ${signatureDateText}` : signatureDateText;
   const classTitle = classFilter === 'ALL' ? 'Semua Kelas' : `Kelas ${classFilter}`;
@@ -164,11 +165,15 @@ export function ReportPrintPreview(props: ReportPrintPreviewProps) {
   const handleSaveSig = async () => {
     setSavingSig(true);
     try {
-      await onSaveSignatures(signatures);
-      onNotify('Data tanda tangan disimpan sebagai default.');
+      await onSaveSignatures(signatures, classFilter === 'ALL' ? undefined : classFilter);
+      onNotify(
+        classFilter === 'ALL'
+          ? 'Data tanda tangan disimpan sebagai default.'
+          : `Data tanda tangan & wali kelas ${classFilter} disimpan.`,
+      );
       setEditorOpen(false);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Gagal menyimpan tanda tangan.', 'error');
+      onNotify(formatUserFacingError(err, 'Gagal menyimpan tanda tangan.'), 'error');
     } finally {
       setSavingSig(false);
     }
@@ -264,7 +269,7 @@ export function ReportPrintPreview(props: ReportPrintPreviewProps) {
 
         {/* Inline Signature Editor */}
         {editorOpen && (
-          <div className="max-w-6xl mx-auto mt-3 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+          <div className="max-w-6xl mx-auto mt-3 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
             <input
               type="text"
               maxLength={LIMITS.CITY_NAME_MAX}
@@ -272,6 +277,14 @@ export function ReportPrintPreview(props: ReportPrintPreviewProps) {
               onChange={(e) => setCityName(e.target.value)}
               placeholder="Kota (cth: Bandung)"
               className="min-h-[38px] px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-teal-700"
+            />
+            <input
+              type="date"
+              value={reportDate}
+              onChange={(e) => setReportDate(e.target.value)}
+              title="Tanggal tanda tangan (kosongkan untuk otomatis)"
+              aria-label="Tanggal tanda tangan rekap"
+              className="min-h-[38px] px-3 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-teal-700"
             />
             <input
               type="text"
@@ -294,7 +307,7 @@ export function ReportPrintPreview(props: ReportPrintPreviewProps) {
               maxLength={LIMITS.HOMEROOM_NAME_MAX}
               value={homeroomName}
               onChange={(e) => setHomeroomName(e.target.value)}
-              placeholder="Nama Wali Kelas"
+              placeholder={classFilter === 'ALL' ? 'Nama Wali Kelas' : `Wali Kelas ${classFilter}`}
               className="min-h-[38px] px-3 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-teal-700"
             />
             <input
